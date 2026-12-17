@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Daftar Hadir Pendamping v1.3 | F4 Final</title>
+    <title>Daftar Hadir Pendamping v1.4 | F4 Final</title>
     <style>
         /* --- KONTROL PANEL --- */
         body { font-family: Arial, sans-serif; background-color: #525659; margin: 0; padding: 0; text-align: center; }
@@ -49,7 +49,8 @@
 
         .doc-title { text-align: center; margin-bottom: 15px; }
         .doc-title h1 { margin: 0; font-size: 16pt; text-decoration: underline; font-weight: bold; }
-        .doc-title p { margin: 5px 0 0; font-size: 12pt; }
+        .doc-title .sub-gel { margin: 5px 0 0; font-size: 12pt; font-weight: bold; }
+        .doc-title .sub-tgl { margin: 2px 0 0; font-size: 11.5pt; }
 
         /* TABEL STYLE */
         .shift-section { margin-bottom: 20px; page-break-inside: avoid; }
@@ -150,6 +151,13 @@
         return 0;
     }
 
+    // Aturan jumlah pendamping berdasarkan JML peserta
+    function hitungJumlahPendamping(jml) {
+        if (jml >= 24) return 3;
+        if (jml >= 14) return 2;
+        return 1;
+    }
+
     window.onload = async () => {
         try {
             const response = await fetch(SHEET_URL);
@@ -188,14 +196,12 @@
         
         const container = document.getElementById('shift-container');
         container.innerHTML = '';
-        // Sorting natural ("Gelombang 1", "Gelombang 2", ..., "Gelombang 10")
         Array.from(gelombangs)
             .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
             .forEach(g => {
                 const count = allData.filter(d => d['GELOMBANG'] === g).length;
                 const label = document.createElement('label');
                 label.className = 'cb-item';
-                // Langsung tampilkan value asli tanpa awalan "Gelombang" dobel
                 label.innerHTML = `<input type="checkbox" name="chk-gel" value="${g}"> ${g} (${count})`;
                 container.appendChild(label);
             });
@@ -229,7 +235,8 @@
             </div>
             <div class="doc-title">
                 <h1>DAFTAR HADIR PENDAMPING</h1>
-                <p><strong>${gelombang.toUpperCase()}</strong> &mdash; ${tgl}</p>
+                <p class="sub-gel">${gelombang.toUpperCase()}</p>
+                <p class="sub-tgl">${tgl}</p>
             </div>
             <div class="content-tables"></div>
             <div class="footer-note">Ralat Nama/ Mendaftarkan Pendamping Tambahan melalui WA ke 0896-0898-6635</div>
@@ -261,21 +268,36 @@
         div.innerHTML = `<div class="shift-label">${romawi} | ${waktu}</div>`;
 
         let rows = '';
+        let ttdCounter = 1;
+
         Object.keys(rekap).sort().forEach((tpq, i) => {
             const no = i + 1;
-            rows += `
-                <tr>
-                    <td class="col-no">${no}</td>
-                    <td class="col-lembaga">${tpq}</td>
-                    <td class="col-jml">${rekap[tpq]}</td>
-                    <td class="pendamping-cell">
-                        <span class="samar">Nama terang</span>
-                        <span class="samar indent">Nomor Hp / WA</span>
-                    </td>
-                    <td class="col-ttd">${no % 2 !== 0 ? no : ''}</td>
-                    <td class="col-ttd">${no % 2 === 0 ? no : ''}</td>
-                </tr>
-            `;
+            const jml = rekap[tpq];
+            const jmlPendamping = hitungJumlahPendamping(jml);
+
+            for (let p = 0; p < jmlPendamping; p++) {
+                const noTtd = ttdCounter++;
+                const labelPendamping = jmlPendamping > 1 ? `Nama terang (${p + 1})` : 'Nama terang';
+
+                rows += `<tr>`;
+                if (p === 0) {
+                    const spanAttr = jmlPendamping > 1 ? `rowspan="${jmlPendamping}"` : '';
+                    rows += `
+                        <td class="col-no" ${spanAttr}>${no}</td>
+                        <td class="col-lembaga" ${spanAttr}>${tpq}</td>
+                        <td class="col-jml" ${spanAttr}>${jml}</td>
+                    `;
+                }
+                rows += `
+                        <td class="pendamping-cell">
+                            <span class="samar">${labelPendamping}</span>
+                            <span class="samar indent">Nomor Hp / WA</span>
+                        </td>
+                        <td class="col-ttd">${noTtd % 2 !== 0 ? noTtd : ''}</td>
+                        <td class="col-ttd">${noTtd % 2 === 0 ? noTtd : ''}</td>
+                    </tr>
+                `;
+            }
         });
 
         div.innerHTML += `
