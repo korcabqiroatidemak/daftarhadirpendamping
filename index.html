@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Daftar Hadir Pendamping v1.4 | F4 Final</title>
+    <title>Daftar Hadir Pendamping v1.7 | F4 Final</title>
     <style>
         /* --- KONTROL PANEL --- */
         body { font-family: Arial, sans-serif; background-color: #525659; margin: 0; padding: 0; text-align: center; }
@@ -11,10 +11,26 @@
             background: #fff; width: 215mm; margin: 20px auto; padding: 15px 20px;
             border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,.3); text-align: left; box-sizing: border-box;
         }
-        .form-row { display: flex; gap: 15px; margin-bottom: 12px; align-items: flex-end; }
+        .form-row { display: flex; gap: 12px; margin-bottom: 12px; align-items: flex-end; }
         .form-group { flex: 1; }
+        .form-group-date { width: 170px; flex-shrink: 0; }
         .form-group label { display: block; font-size: 11px; font-weight: bold; color: #666; margin-bottom: 4px; }
-        .form-group input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .form-group input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 13px; }
+        .form-group input[type="date"] { cursor: pointer; background: #f8f9fa; border-color: #007bff; }
+
+        /* --- PENGATURAN ATURAN PENDAMPING --- */
+        .rule-box {
+            background: #f4f8ff; border: 1px solid #cfe2ff; border-radius: 6px;
+            padding: 10px 12px; margin-bottom: 12px;
+        }
+        .rule-title { font-size: 11px; font-weight: bold; color: #084298; margin-bottom: 6px; }
+        .rule-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .rule-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #333; }
+        .rule-item input[type="number"] {
+            width: 58px; padding: 5px 6px; border: 1px solid #86b7fe;
+            border-radius: 4px; text-align: center; font-weight: bold; font-size: 13px;
+        }
+        .rule-summary { font-size: 11px; color: #555; margin-left: auto; font-style: italic; }
 
         #shift-container {
             border: 1px solid #ddd; padding: 10px; background: #fafafa; margin-bottom: 12px;
@@ -95,16 +111,36 @@
         </label>
     </div>
     <div class="form-row">
+        <div class="form-group form-group-date">
+            <label>INPUT EKSPRES (PILIH TGL)</label>
+            <input type="date" id="pickerTanggal" onchange="applyExpressDate(this.value)">
+        </div>
         <div class="form-group">
-            <label>TANGGAL (HIJRIYAH & MASEHI)</label>
+            <label>TANGGAL CETAK (OTOMATIS / BISA DIEDIT MANUAL)</label>
             <input type="text" id="inputTanggal" value="Ahad Wage, 28 Desember 2025 M / 8 Rojab 1447 H">
         </div>
     </div>
+
+    <div class="rule-box">
+        <div class="rule-title">ATURAN JUMLAH PENDAMPING (OTOMATIS TERSIMPAN)</div>
+        <div class="rule-row">
+            <div class="rule-item">
+                <span>2 Pendamping jika JML &ge;</span>
+                <input type="number" id="ruleMin2" min="2" value="14" oninput="savePendampingRules()">
+            </div>
+            <div class="rule-item">
+                <span>3 Pendamping jika JML &ge;</span>
+                <input type="number" id="ruleMin3" min="3" value="24" oninput="savePendampingRules()">
+            </div>
+            <div class="rule-summary" id="ruleSummary">1–13 = 1 pendamping | 14–23 = 2 pendamping | &ge;24 = 3 pendamping</div>
+        </div>
+    </div>
+
     <label style="font-size: 11px; font-weight: bold; color: #666;">PILIH GELOMBANG:</label>
     <div id="shift-container">Memuat data...</div>
     <div class="action-bar">
         <button class="btn-generate" onclick="generate()">1. GENERATE DOKUMEN F4</button>
-        <button class="btn-print" onclick="window.print()">2. CETAK (F4)</button>
+        <button class="btn-print" onclick="confirmPrint()">2. CETAK (F4)</button>
     </div>
 </div>
 
@@ -116,6 +152,101 @@
     const SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GID_BIO}`;
     const LOGO_SRC = "QIRAATI.png";
     let allData = [];
+
+    // --- SIMPAN & MUAT ATURAN PENDAMPING ---
+    function loadPendampingRules() {
+        const saved2 = localStorage.getItem('ebtaq_rule_min2');
+        const saved3 = localStorage.getItem('ebtaq_rule_min3');
+        if (saved2) document.getElementById('ruleMin2').value = saved2;
+        if (saved3) document.getElementById('ruleMin3').value = saved3;
+        updateRuleSummary();
+    }
+
+    function savePendampingRules() {
+        const min2 = parseInt(document.getElementById('ruleMin2').value, 10) || 14;
+        const min3 = parseInt(document.getElementById('ruleMin3').value, 10) || 24;
+        localStorage.setItem('ebtaq_rule_min2', min2);
+        localStorage.setItem('ebtaq_rule_min3', min3);
+        updateRuleSummary();
+    }
+
+    function getPendampingRules() {
+        let min2 = parseInt(document.getElementById('ruleMin2').value, 10) || 14;
+        let min3 = parseInt(document.getElementById('ruleMin3').value, 10) || 24;
+        if (min3 <= min2) min3 = min2 + 1;
+        return { min2, min3 };
+    }
+
+    function updateRuleSummary() {
+        const { min2, min3 } = getPendampingRules();
+        const max1 = Math.max(1, min2 - 1);
+        const max2 = Math.max(min2, min3 - 1);
+        document.getElementById('ruleSummary').innerHTML =
+            `1&ndash;${max1} = 1 pendamping | ${min2}&ndash;${max2} = 2 pendamping | &ge;${min3} = 3 pendamping`;
+    }
+
+    function hitungJumlahPendamping(jml) {
+        const { min2, min3 } = getPendampingRules();
+        if (jml >= min3) return 3;
+        if (jml >= min2) return 2;
+        return 1;
+    }
+
+    // --- PERINGATAN KONFIRMASI SEBELUM CETAK ---
+    function confirmPrint() {
+        const tgl = document.getElementById('inputTanggal').value.trim();
+        const pesan = `Periksa kembali tanggal cetak sebelum mencetak:\n\n"${tgl}"\n\nApakah tanggal sudah benar? (Klik OK untuk lanjut cetak, Batal untuk memeriksa ulang)`;
+        if (confirm(pesan)) {
+            window.print();
+        }
+    }
+
+    // --- FITUR INPUT EKSPRES TANGGAL (MASEHI + PASARAN JAWA + HIJRIYAH) ---
+    function applyExpressDate(dateStr) {
+        if (!dateStr) return;
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+
+        const namaHari = ["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+        const namaPasaran = ["Legi", "Pahing", "Pon", "Wage", "Kliwon"];
+        const namaBulanMasehi = [
+            "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+        ];
+        const namaBulanHijriyah = [
+            "Muharrom", "Shofar", "Robi'ul Awal", "Robi'ul Akhir",
+            "Jumadil Awal", "Jumadil Akhir", "Rojab", "Sya'ban",
+            "Romadhon", "Syawal", "Dzulqo'dah", "Dzulhijjah"
+        ];
+
+        const hari = namaHari[dt.getUTCDay()];
+        const epochDays = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+        const pasaranIdx = ((epochDays + 3) % 5 + 5) % 5;
+        const pasaran = namaPasaran[pasaranIdx];
+
+        const masehiText = `${d} ${namaBulanMasehi[m - 1]} ${y} M`;
+
+        let hijriText = "";
+        try {
+            const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+                day: 'numeric',
+                month: 'numeric',
+                year: 'numeric',
+                timeZone: 'UTC'
+            }).formatToParts(dt);
+
+            const hDay = parts.find(p => p.type === 'day')?.value || '';
+            const hMonthNum = parseInt(parts.find(p => p.type === 'month')?.value || '1', 10);
+            const hYear = (parts.find(p => p.type === 'year')?.value || '').replace(/\D/g, '');
+            const hMonthName = namaBulanHijriyah[hMonthNum - 1] || '';
+
+            hijriText = `${hDay} ${hMonthName} ${hYear} H`;
+        } catch (err) {
+            hijriText = "- H";
+        }
+
+        document.getElementById('inputTanggal').value = `${hari} ${pasaran}, ${masehiText} / ${hijriText}`;
+    }
 
     // --- LOGIKA SMART CASE & ROMAWI ---
     function romanToNumber(text) {
@@ -142,7 +273,6 @@
         }).join(' ');
     }
 
-    // Normalisasi nilai Shift agar kompatibel dengan "1", "Shift 1", maupun "Shift I"
     function normalizeShiftNum(shiftStr) {
         const s = String(shiftStr || '').trim().toUpperCase();
         if (s === '1' || s === 'I' || s === 'SHIFT 1' || s === 'SHIFT I') return 1;
@@ -151,14 +281,8 @@
         return 0;
     }
 
-    // Aturan jumlah pendamping berdasarkan JML peserta
-    function hitungJumlahPendamping(jml) {
-        if (jml >= 24) return 3;
-        if (jml >= 14) return 2;
-        return 1;
-    }
-
     window.onload = async () => {
+        loadPendampingRules();
         try {
             const response = await fetch(SHEET_URL);
             if (!response.ok) throw new Error("Gagal mengambil data dari Google Sheets.");
